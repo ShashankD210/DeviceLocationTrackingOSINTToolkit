@@ -42,9 +42,10 @@ Create independent secrets:
     export FIELD_ENCRYPTION_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
     export ADMIN_EMAIL="admin@example.com"
     export ADMIN_PASSWORD="use-a-long-unique-password"
+    export DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
     docker compose up --build
 
-The container runs database migrations before starting the API. For production, use PostgreSQL rather than the local SQLite default. Keep the encryption key and database backups in separate secure locations.
+The container runs database migrations before starting the API, uses PostgreSQL plus Redis, and runs as a non-root user. Keep the encryption key and database backups in separate secure locations. Use a trusted TLS reverse proxy before exposing the Compose deployment outside a private network.
 
 ## Render deployment
 
