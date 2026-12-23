@@ -32,7 +32,7 @@ class EmailRequest(BaseModel): email:str=Field(min_length=3,max_length=254)
 
 def normalize_domain(value):
     host=value.strip().rstrip(".").lower()
-    if "://" in host or "/" in host or ":" in host or not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}",host):
+    if "://" in host or "/" in host or ":" in host or not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}",host):
         raise HTTPException(422,"Enter a valid hostname only, such as example.com.")
     return host
 
@@ -113,7 +113,7 @@ async def metadata_inspect(file:UploadFile=File(...)):
 @app.post("/api/breach-check",dependencies=[Depends(require_token)])
 async def breach_check(payload:EmailRequest):
     email=payload.email.strip()
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+",email): raise HTTPException(422,"Enter a valid email address.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",email): raise HTTPException(422,"Enter a valid email address.")
     if not HIBP_API_KEY: raise HTTPException(503,"Breach lookup not configured. Set HIBP_API_KEY on the server.")
     from urllib.parse import quote
     async with httpx.AsyncClient(timeout=10) as client:
