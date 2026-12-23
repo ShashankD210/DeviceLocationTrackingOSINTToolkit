@@ -29,7 +29,7 @@ def verify_password(password:str,hashed:str)->bool:
 
 def issue_session(response,user:User):
     now=datetime.now(timezone.utc)
-    token=jwt.encode({"sub":user.id,"role":user.role,"iat":now,"exp":now+timedelta(hours=SESSION_HOURS),"jti":secrets.token_urlsafe(16)},JWT_SECRET,algorithm=JWT_ALGORITHM)
+    token=jwt.encode({"sub":user.id,"role":user.role,"iat":now,"exp":now+timedelta(hours=SESSION_HOURS),"jti":secrets.token_urlsafe(16),"sv":user.session_version},JWT_SECRET,algorithm=JWT_ALGORITHM)
     csrf=secrets.token_urlsafe(32)
     response.set_cookie(COOKIE_NAME,token,httponly=True,secure=COOKIE_SECURE,samesite="lax",max_age=SESSION_HOURS*3600,path="/")
     response.set_cookie(CSRF_COOKIE,csrf,httponly=False,secure=COOKIE_SECURE,samesite="lax",max_age=SESSION_HOURS*3600,path="/")
@@ -46,7 +46,7 @@ def current_user(request:Request,db:Session=Depends(get_db))->User:
         user=db.scalar(select(User).where(User.id==payload["sub"],User.is_active.is_(True)))
     except (jwt.InvalidTokenError,KeyError,TypeError):
         raise HTTPException(401,"Session expired. Please sign in again.") from None
-    if user is None: raise HTTPException(401,"Account is unavailable.")
+    if user is None or payload.get("sv")!=user.session_version: raise HTTPException(401,"Session is no longer valid. Please sign in again.")
     return user
 
 def csrf_protect(request:Request):
