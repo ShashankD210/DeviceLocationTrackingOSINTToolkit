@@ -12,3 +12,7 @@ dist/
 .coverage
 htmlcov/
 recon_*_harvester*
+
+sentinel.db
+*.sqlite
+*.sqlite3
