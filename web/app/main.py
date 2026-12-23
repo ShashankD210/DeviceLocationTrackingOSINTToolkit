@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from .database import Base, engine, get_db, User, Device, SavedReport
+from .database import Base, engine, get_db, User, Device, SavedReport, DATABASE_URL
 from .schemas import RegisterIn, LoginIn, DeviceIn, DevicePatch, ReportIn, RoleIn, UserOut
 from .security import hash_password, verify_password, issue_session, clear_session, current_user, require_roles, csrf_protect, validate_secret, encrypt_value, decrypt_value, COOKIE_NAME, CSRF_COOKIE
 
@@ -44,7 +44,7 @@ async def security_headers_and_csrf(request,call_next):
 @app.on_event("startup")
 def startup():
     validate_secret()
-    Base.metadata.create_all(bind=engine)
+    if DATABASE_URL.startswith("sqlite"): Base.metadata.create_all(bind=engine)
     if ADMIN_EMAIL and ADMIN_PASSWORD:
         if len(ADMIN_PASSWORD)<12: raise RuntimeError("ADMIN_PASSWORD must contain at least 12 characters.")
         db=next(get_db())
@@ -124,7 +124,7 @@ def admin_set_role(user_id:str,payload:RoleIn,db:Session=Depends(get_db),admin:U
     user=db.get(User,user_id)
     if user is None: raise HTTPException(404,"User not found.")
     if user.id==admin.id and payload.role!="admin": raise HTTPException(400,"You cannot remove your own administrator role.")
-    user.role=payload.role; db.commit()
+    user.role=payload.role; user.session_version+=1; db.commit()
     return {"user":UserOut.model_validate(user).model_dump()}
 
 @app.patch("/api/admin/users/{user_id}/status",dependencies=[Depends(csrf_protect)])
@@ -132,7 +132,7 @@ def admin_set_status(user_id:str,active:bool,db:Session=Depends(get_db),admin:Us
     user=db.get(User,user_id)
     if user is None: raise HTTPException(404,"User not found.")
     if user.id==admin.id and not active: raise HTTPException(400,"You cannot deactivate your own account.")
-    user.is_active=active; db.commit()
+    user.is_active=active; user.session_version+=1; db.commit()
     return {"user":UserOut.model_validate(user).model_dump()}
 
 @app.get("/api/devices",dependencies=[Depends(csrf_protect)])
