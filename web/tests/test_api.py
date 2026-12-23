@@ -3,11 +3,13 @@ import uuid
 os.environ["DATABASE_URL"]="sqlite://"
 os.environ["JWT_SECRET"]="test-only-secret-that-is-at-least-32-characters-long"
 os.environ["COOKIE_SECURE"]="false"
+os.environ["FIELD_ENCRYPTION_KEY"]="MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
 os.environ["ADMIN_EMAIL"]="admin@example.test"
 os.environ["ADMIN_PASSWORD"]="a-strong-test-admin-password"
 from fastapi.testclient import TestClient
 import pytest
 from app.main import app
+app.state.limiter.enabled=False
 
 @pytest.fixture
 def client():
