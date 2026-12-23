@@ -1,0 +1,31 @@
+name: Web application CI
+on:
+  push:
+    branches: [main, "phase-2/**"]
+    paths: ["web/**", "Dockerfile", "docker-compose.yml", ".github/workflows/web-ci.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["web/**", "Dockerfile", "docker-compose.yml", ".github/workflows/web-ci.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install web dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r web/requirements.txt pytest
+      - name: Run web API tests
+        env:
+          OSINT_APP_TOKEN: test-token
+        run: |
+          cd web
+          python -m pytest -q
+      - name: Compile Python sources
+        run: python -m compileall -q web/app
