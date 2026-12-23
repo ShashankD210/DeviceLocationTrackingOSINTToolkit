@@ -101,7 +101,8 @@ def login(request:Request,payload:LoginIn,response:Response,db:Session=Depends(g
     return {"user":UserOut.model_validate(user).model_dump(),"csrf_cookie":CSRF_COOKIE}
 
 @app.post("/api/auth/password")
-def change_password(payload:PasswordChangeIn,response:Response,db:Session=Depends(get_db),user:User=Depends(current_user)):
+@limiter.limit("5/minute")
+def change_password(request:Request,payload:PasswordChangeIn,response:Response,db:Session=Depends(get_db),user:User=Depends(current_user)):
     if not verify_password(payload.current_password,user.password_hash): raise HTTPException(400,"Current password is incorrect.")
     user.password_hash=hash_password(payload.new_password); user.session_version+=1; db.commit(); clear_session(response)
     return {"ok":True,"message":"Password changed. Sign in again with your new password."}
