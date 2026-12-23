@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "device-location-tracking-osint-toolkit"
+version = "1.1.0"
+description = "Privacy self-defense and authorized reconnaissance command-line toolkit"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Educational and self-defense use; see LICENSE" }
+dependencies = ["Pillow>=10.0"]
+
+[project.scripts]
+osint-toolkit = "osint_toolkit.__main__:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
