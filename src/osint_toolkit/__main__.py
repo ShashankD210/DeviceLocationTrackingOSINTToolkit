@@ -24,8 +24,10 @@ Run `./osint-toolkit <subcommand> --help` for per-tool options.
 """
 
 import argparse
+import ipaddress
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -40,6 +42,39 @@ GREEN = "\033[0;32m"
 YELLOW = "\033[0;33m"
 RED = "\033[0;31m"
 RESET = "\033[0m"
+
+
+def validate_domain(value):
+    """Return a normalized DNS hostname or raise ValueError."""
+    domain = value.strip().rstrip(".").lower()
+    if not domain or len(domain) > 253 or "://" in domain or "/" in domain:
+        raise ValueError("Enter a hostname only (for example, example.com).")
+    try:
+        domain.encode("ascii")
+    except UnicodeEncodeError:
+        raise ValueError("Use an ASCII/Punycode hostname.") from None
+    labels = domain.split(".")
+    if len(labels) < 2 or any(
+        not label or len(label) > 63 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label)
+        for label in labels
+    ):
+        raise ValueError("Invalid DNS hostname.")
+    return domain
+
+
+def _is_ip_address(value):
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
+def validate_email(value):
+    email = value.strip()
+    if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise ValueError("Enter a valid email address.")
+    return email
 
 
 # ---------------------------------------------------------------------------
@@ -132,34 +167,36 @@ def cmd_strip_metadata(args):
 # 2. ip-geolocate
 # ---------------------------------------------------------------------------
 def cmd_ip_geolocate(args):
-    endpoint = (
-        f"http://ip-api.com/json/{args.ip}"
-        "?fields=status,message,country,regionName,city,zip,lat,lon,isp,org,as,query"
-    )
-    req = urllib.request.Request(endpoint, headers={"User-Agent": "osint-toolkit/1.0"})
+    try:
+        target = str(ipaddress.ip_address(args.ip)) if args.ip else ""
+    except ValueError:
+        sys.exit("Invalid IP address. Supply a valid IPv4 or IPv6 address.")
+
+    endpoint = "https://ipwho.is/" + urllib.parse.quote(target, safe="") if target else "https://ipwho.is/"
+    req = urllib.request.Request(endpoint, headers={"User-Agent": "osint-toolkit/1.1"})
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode())
-    except urllib.error.URLError as e:
-        sys.exit(f"Network error: {e}\n(This environment may not allow outbound requests to ip-api.com.)")
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+        sys.exit(f"IP geolocation request failed: {e}")
 
-    if data.get("status") != "success":
+    if not data.get("success", False):
         sys.exit(f"Lookup failed: {data.get('message', 'unknown error')}")
 
     if args.json:
         print(json.dumps(data, indent=2))
         return
 
-    print(f"IP:         {data.get('query')}")
+    connection = data.get("connection") or {}
+    print(f"IP:         {data.get('ip')}")
     print(f"City:       {data.get('city')}")
-    print(f"Region:     {data.get('regionName')}")
+    print(f"Region:     {data.get('region')}")
     print(f"Country:    {data.get('country')}")
-    print(f"ISP/Org:    {data.get('isp')} ({data.get('org')})")
-    print(f"Lat/Long:   {data.get('lat')}, {data.get('lon')}  (approximate — see disclaimer below)")
+    print(f"ISP/Org:    {connection.get('isp')} ({connection.get('org')})")
+    print(f"Lat/Long:   {data.get('latitude')}, {data.get('longitude')}  (approximate)")
     print()
-    print("⚠ Accuracy note: this reflects the ISP's registered location for this IP")
-    print("  range, not the device's physical address. Mobile/cellular IPs and VPNs")
-    print("  are often off by miles. This cannot pinpoint a specific phone or laptop.")
+    print("Accuracy note: IP geolocation estimates an ISP/network location; it")
+    print("does not identify a device's physical location or a person's address.")
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +249,10 @@ def cmd_findmy_checklist(args):
 # 4. recon-wrapper
 # ---------------------------------------------------------------------------
 def cmd_recon_wrapper(args):
-    domain = args.domain
+    try:
+        domain = validate_domain(args.domain)
+    except ValueError as e:
+        sys.exit(str(e))
     print("=" * 58)
     print(f" recon-wrapper — target: {domain}")
     print("=" * 58)
@@ -231,7 +271,8 @@ def cmd_recon_wrapper(args):
     print("\n--- theHarvester: subdomains, emails, hosts from public sources ---")
     if shutil.which("theHarvester"):
         subprocess.run(
-            ["theHarvester", "-d", domain, "-b", "crtsh,bing,duckduckgo", "-f", f"recon_{domain}_harvester"]
+            ["theHarvester", "-d", domain, "-b", "crtsh,bing,duckduckgo", "-f", f"recon_{domain}_harvester"],
+            check=False, timeout=300,
         )
     else:
         print("theHarvester not installed. Install with:")
@@ -240,7 +281,7 @@ def cmd_recon_wrapper(args):
     if args.shodan:
         print("\n--- Shodan: exposed hosts/services for this domain ---")
         if shutil.which("shodan"):
-            result = subprocess.run(["shodan", "domain", domain])
+            result = subprocess.run(["shodan", "domain", domain], check=False, timeout=60)
             if result.returncode != 0:
                 print("Shodan lookup failed — check 'shodan init <API_KEY>' has been run.")
         else:
@@ -262,7 +303,12 @@ def cmd_breach_check(args):
         print("Then run: export HIBP_API_KEY=your_key_here")
         sys.exit(1)
 
-    url = f"https://haveibeenpwned.com/api/v3/breachedaccount/{urllib.parse.quote(args.email)}"
+    try:
+        email = validate_email(args.email)
+    except ValueError as e:
+        sys.exit(str(e))
+
+    url = f"https://haveibeenpwned.com/api/v3/breachedaccount/{urllib.parse.quote(email, safe='')}"
     req = urllib.request.Request(
         url,
         headers={"hibp-api-key": api_key, "User-Agent": "osint-toolkit/1.0"},
@@ -273,7 +319,7 @@ def cmd_breach_check(args):
             data = json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            print(f"Good news: no breaches found for {args.email}.")
+            print(f"Good news: no breaches found for {email}.")
             return
         elif e.code == 401:
             sys.exit("Unauthorized — check that your HIBP_API_KEY is valid.")
@@ -282,7 +328,7 @@ def cmd_breach_check(args):
     except urllib.error.URLError as e:
         sys.exit(f"Network error: {e}")
 
-    print(f"⚠ {args.email} was found in {len(data)} breach(es):\n")
+    print(f"⚠ {email} was found in {len(data)} breach(es):\n")
     for breach in data:
         print(f"  - {breach.get('Name')} ({breach.get('BreachDate')})")
         print(f"    {breach.get('Domain', 'n/a')} — {breach.get('PwnCount', '?')} accounts affected")
@@ -293,6 +339,10 @@ def cmd_breach_check(args):
 # 6. whois-lookup
 # ---------------------------------------------------------------------------
 def cmd_whois_lookup(args):
+    target = args.target.strip()
+    if not (re.fullmatch(r"[A-Za-z0-9.-]{1,253}", target) or _is_ip_address(target)):
+        sys.exit("Invalid WHOIS target. Supply a domain name or IP address without whitespace.")
+
     def whois_query(target, server="whois.iana.org"):
         with socket.create_connection((server, 43), timeout=10) as sock:
             sock.sendall((target + "\r\n").encode())
