@@ -99,8 +99,8 @@ def login(request:Request,payload:LoginIn,response:Response,db:Session=Depends(g
     return {"user":UserOut.model_validate(user).model_dump(),"csrf_cookie":CSRF_COOKIE}
 
 @app.post("/api/auth/logout")
-def logout(response:Response,user:User=Depends(current_user)):
-    clear_session(response); return {"ok":True}
+def logout(response:Response,user:User=Depends(current_user),db:Session=Depends(get_db)):
+    user.session_version+=1; db.commit(); clear_session(response); return {"ok":True}
 
 @app.get("/api/auth/me")
 def me(user:User=Depends(current_user)):
