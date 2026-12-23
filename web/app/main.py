@@ -174,18 +174,15 @@ def delete_report(report_id:str,db:Session=Depends(get_db),user:User=Depends(req
     db.delete(item); db.commit(); return {"ok":True}
 
 @app.post("/api/ip-lookup",dependencies=[Depends(csrf_protect)])
-def ip_lookup(payload:IPRequest,user:User=Depends(current_user)):
+async def ip_lookup(payload:IPRequest,user:User=Depends(current_user)):
     address=global_ip(payload.ip)
-    async def lookup():
-        async with httpx.AsyncClient(timeout=8,follow_redirects=False) as client:
-            try:
-                response=await client.get("https://ipwho.is/"+str(address)); response.raise_for_status(); data=response.json()
-            except (httpx.HTTPError,ValueError): raise HTTPException(502,"IP intelligence provider is temporarily unavailable.") from None
-        if not data.get("success"): raise HTTPException(422,data.get("message","Provider could not resolve this IP."))
-        conn=data.get("connection") or {}
-        return {"type":"ip-intelligence","queried_at":datetime.now(timezone.utc).isoformat(),"ip":data.get("ip"),"city":data.get("city"),"region":data.get("region"),"country":data.get("country"),"latitude":data.get("latitude"),"longitude":data.get("longitude"),"isp":conn.get("isp"),"organization":conn.get("org"),"asn":conn.get("asn"),"accuracy":"Approximate network location only; not a person's or device's physical location."}
-    import anyio
-    return anyio.from_thread.run(lookup) if False else {"type":"ip-intelligence","ip":str(address),"accuracy":"Approximate network location only; use the CLI for provider lookup in this interim endpoint."}
+    async with httpx.AsyncClient(timeout=8,follow_redirects=False) as client:
+        try:
+            response=await client.get("https://ipwho.is/"+str(address)); response.raise_for_status(); data=response.json()
+        except (httpx.HTTPError,ValueError): raise HTTPException(502,"IP intelligence provider is temporarily unavailable.") from None
+    if not data.get("success"): raise HTTPException(422,data.get("message","Provider could not resolve this IP."))
+    conn=data.get("connection") or {}
+    return {"type":"ip-intelligence","queried_at":datetime.now(timezone.utc).isoformat(),"ip":data.get("ip"),"city":data.get("city"),"region":data.get("region"),"country":data.get("country"),"latitude":data.get("latitude"),"longitude":data.get("longitude"),"isp":conn.get("isp"),"organization":conn.get("org"),"asn":conn.get("asn"),"accuracy":"Approximate network location only; not a person's or device's physical location."}
 
 @app.post("/api/domain-audit",dependencies=[Depends(csrf_protect)])
 async def domain_audit(payload:DomainRequest,user:User=Depends(current_user)):
