@@ -23,7 +23,7 @@ def upgrade():
         sa.Column("owner_id",sa.String(36),sa.ForeignKey("users.id",ondelete="CASCADE"),nullable=False),
         sa.Column("name",sa.String(100),nullable=False),
         sa.Column("platform",sa.String(30),nullable=False),
-        sa.Column("serial_number",sa.String(128)),
+        sa.Column("serial_number",sa.String(512)),
         sa.Column("notes",sa.Text()),
         sa.Column("created_at",sa.DateTime(timezone=True),nullable=False),
         sa.Column("updated_at",sa.DateTime(timezone=True),nullable=False))
@@ -33,7 +33,7 @@ def upgrade():
         sa.Column("owner_id",sa.String(36),sa.ForeignKey("users.id",ondelete="CASCADE"),nullable=False),
         sa.Column("title",sa.String(160),nullable=False),
         sa.Column("report_type",sa.String(60),nullable=False),
-        sa.Column("payload",sa.JSON(),nullable=False),
+        sa.Column("payload",sa.Text(),nullable=False),
         sa.Column("created_at",sa.DateTime(timezone=True),nullable=False),
         sa.Column("updated_at",sa.DateTime(timezone=True),nullable=False))
     op.create_index("ix_saved_reports_owner_id","saved_reports",["owner_id"])
