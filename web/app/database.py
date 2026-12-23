@@ -7,7 +7,8 @@ from sqlalchemy.pool import StaticPool
 
 DATABASE_URL=os.getenv("DATABASE_URL","sqlite:///./sentinel.db")
 connect_args={"check_same_thread":False} if DATABASE_URL.startswith("sqlite") else {}
-engine=create_engine(DATABASE_URL,connect_args=connect_args,pool_pre_ping=True)
+if DATABASE_URL.startswith("postgres://"): DATABASE_URL=DATABASE_URL.replace("postgres://","postgresql+psycopg://",1)
+engine=create_engine(DATABASE_URL,connect_args=connect_args,pool_pre_ping=True,poolclass=StaticPool if DATABASE_URL in {"sqlite://","sqlite:///:memory:"} else None)
 SessionLocal=sessionmaker(bind=engine,autocommit=False,autoflush=False,expire_on_commit=False)
 
 class Base(DeclarativeBase): pass
@@ -22,6 +23,7 @@ class User(Base):
     display_name:Mapped[str]=mapped_column(String(100),nullable=False)
     role:Mapped[str]=mapped_column(String(20),default="member",nullable=False)
     is_active:Mapped[bool]=mapped_column(Boolean,default=True,nullable=False)
+    session_version:Mapped[int]=mapped_column(default=0,nullable=False)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,nullable=False)
 
 class Device(Base):
