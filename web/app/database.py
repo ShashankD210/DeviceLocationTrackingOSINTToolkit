@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 DATABASE_URL=os.getenv("DATABASE_URL","sqlite:///./sentinel.db")
 connect_args={"check_same_thread":False} if DATABASE_URL.startswith("sqlite") else {}
 if DATABASE_URL.startswith("postgres://"): DATABASE_URL=DATABASE_URL.replace("postgres://","postgresql+psycopg://",1)
+elif DATABASE_URL.startswith("postgresql://"): DATABASE_URL=DATABASE_URL.replace("postgresql://","postgresql+psycopg://",1)
 engine=create_engine(DATABASE_URL,connect_args=connect_args,pool_pre_ping=True,poolclass=StaticPool if DATABASE_URL in {"sqlite://","sqlite:///:memory:"} else None)
 SessionLocal=sessionmaker(bind=engine,autocommit=False,autoflush=False,expire_on_commit=False)
 
@@ -32,7 +33,7 @@ class Device(Base):
     owner_id:Mapped[str]=mapped_column(ForeignKey("users.id",ondelete="CASCADE"),index=True,nullable=False)
     name:Mapped[str]=mapped_column(String(100),nullable=False)
     platform:Mapped[str]=mapped_column(String(30),nullable=False)
-    serial_number:Mapped[str|None]=mapped_column(String(128),nullable=True)
+    serial_number:Mapped[str|None]=mapped_column(String(512),nullable=True)
     notes:Mapped[str|None]=mapped_column(Text,nullable=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,nullable=False)
     updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,onupdate=now,nullable=False)
@@ -43,7 +44,7 @@ class SavedReport(Base):
     owner_id:Mapped[str]=mapped_column(ForeignKey("users.id",ondelete="CASCADE"),index=True,nullable=False)
     title:Mapped[str]=mapped_column(String(160),nullable=False)
     report_type:Mapped[str]=mapped_column(String(60),nullable=False)
-    payload:Mapped[dict]=mapped_column(JSON,nullable=False)
+    payload:Mapped[str]=mapped_column(Text,nullable=False)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,nullable=False)
     updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now,onupdate=now,nullable=False)
 

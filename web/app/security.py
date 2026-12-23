@@ -1,7 +1,8 @@
 from __future__ import annotations
 import os, secrets
 from datetime import datetime, timedelta, timezone
-import jwt
+import jwt, json
+from cryptography.fernet import Fernet, InvalidToken
 from pwdlib import PasswordHash
 from fastapi import HTTPException, Request, Depends
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from .database import get_db, User
 
 password_hash=PasswordHash.recommended()
 JWT_SECRET=os.getenv("JWT_SECRET","")
+FIELD_ENCRYPTION_KEY=os.getenv("FIELD_ENCRYPTION_KEY","")
 JWT_ALGORITHM="HS256"
 SESSION_HOURS=int(os.getenv("SESSION_HOURS","12"))
 COOKIE_SECURE=os.getenv("COOKIE_SECURE","true").lower()=="true"
@@ -19,6 +21,17 @@ CSRF_COOKIE="sentinel_csrf"
 def validate_secret():
     if len(JWT_SECRET)<32:
         raise RuntimeError("JWT_SECRET must contain at least 32 characters.")
+    try: Fernet(FIELD_ENCRYPTION_KEY.encode())
+    except Exception: raise RuntimeError("FIELD_ENCRYPTION_KEY must be a valid Fernet key; generate one with Fernet.generate_key().") from None
+
+def encrypt_value(value:str|None)->str|None:
+    if value is None: return None
+    return Fernet(FIELD_ENCRYPTION_KEY.encode()).encrypt(value.encode()).decode()
+
+def decrypt_value(value:str|None)->str|None:
+    if value is None: return None
+    try: return Fernet(FIELD_ENCRYPTION_KEY.encode()).decrypt(value.encode()).decode()
+    except InvalidToken: raise RuntimeError("Encrypted record cannot be decrypted. Verify FIELD_ENCRYPTION_KEY and backups.") from None
 
 def hash_password(password:str)->str:
     return password_hash.hash(password)

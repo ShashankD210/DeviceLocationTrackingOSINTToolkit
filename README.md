@@ -1,13 +1,13 @@
 # Device Location Tracking OSINT Toolkit
 
-A privacy-first toolkit combining a Python CLI and a modern web dashboard for personal device security, metadata hygiene and authorized open-source intelligence.
-
-The project does not covertly track another person's phone or computer. Device recovery guidance uses the device owner's authenticated Apple, Google or Microsoft services. IP geolocation is approximate network intelligence, not device tracking.
+Privacy-first toolkit combining a Python CLI and the Sentinel web platform for personal device security, metadata hygiene and authorized open-source intelligence.
 
 ## Components
 
-- **CLI toolkit:** metadata inspection/stripping, approximate IP lookup, device recovery checklist, authorized reconnaissance, personal breach check, WHOIS, broker opt-out guidance and Linux Wi-Fi privacy checks.
-- **Sentinel web app:** responsive dashboard, IP intelligence, authorized low-impact domain header audit, device checklists, in-memory image metadata inspection, optional HIBP lookup and browser-side JSON reports.
+- **CLI toolkit:** image metadata inspection/stripping, approximate IP lookup, device recovery checklist, authorized reconnaissance, personal breach checking, WHOIS, broker opt-out guidance and Linux Wi-Fi privacy checks.
+- **Sentinel web platform:** responsive dashboard, public IP intelligence, authorized low-impact domain audit, device security guidance, image metadata inspection, optional breach lookup, user accounts, private device inventories, saved reports and role-based administration.
+
+The project does not covertly track another person's phone or computer. Device recovery guidance uses the device owner's authenticated Apple, Google or Microsoft services. IP geolocation is approximate network intelligence, not device tracking.
 
 ## Install the CLI
 
@@ -21,42 +21,38 @@ Python 3.10+:
     python -m pip install .
     osint-toolkit --help
 
-On Windows, activate with .venv\\Scripts\\activate. See the CLI examples below.
+See the examples in the existing CLI documentation. Optional integrations include theHarvester, Shodan CLI and Have I Been Pwned API access. Keep all keys in environment variables.
 
-    osint-toolkit findmy-checklist
-    osint-toolkit strip-metadata --show-only ./photo.jpg
-    osint-toolkit ip-geolocate 8.8.8.8
-    osint-toolkit whois-lookup example.com
-    osint-toolkit broker-opt-out
-    osint-toolkit wifi-privacy-check
+## Run the web platform locally
 
-For authorized domain reconnaissance only:
-
-    osint-toolkit recon-wrapper example.com
-
-Optional integrations include theHarvester, Shodan CLI and a Have I Been Pwned API key. Keep API keys in environment variables, never in Git.
-
-## Run the web application
-
-See [web/README.md](web/README.md) for local setup, API routes and deployment guidance.
-
-Quick start:
+See [web/README.md](web/README.md) for full setup, deployment and security details.
 
     python -m pip install -r web/requirements.txt
-    export OSINT_APP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+    export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+    export FIELD_ENCRYPTION_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+    export COOKIE_SECURE=false
+    export ADMIN_EMAIL="admin@example.com"
+    export ADMIN_PASSWORD="use-a-long-unique-password"
+    alembic upgrade head
     uvicorn app.main:app --app-dir web --host 127.0.0.1 --port 8000
 
-Open http://127.0.0.1:8000 and enter the token in Workspace access. For container deployment, configure OSINT_APP_TOKEN and run docker compose up --build. Configure HIBP_API_KEY only if breach checks are required.
+Open http://127.0.0.1:8000 and register an account or sign in as the bootstrap administrator.
 
-The web app's shared bearer token is intended for a private single-operator instance. Before a public multi-user launch, add identity-provider authentication, per-user authorization, rate limiting, abuse monitoring, secret rotation and HTTPS through a trusted reverse proxy. Do not expose the service directly to the public internet without those controls.
+## Phase 3 security
 
-## Web safety boundaries
+- Individual Argon2id password accounts and HTTP-only signed sessions.
+- CSRF protection, session revocation on logout/password change and rate limits.
+- `admin`, `member` and `viewer` roles.
+- Owner-scoped device and report APIs.
+- Fernet encryption for stored device identifiers, notes and report payloads.
+- PostgreSQL persistence and Alembic migrations.
+- Docker and Render Blueprint deployment configuration.
 
-- Domain audit requires an explicit authorization confirmation and performs DNS resolution plus one HTTPS homepage request; it does not scan ports, crawl, exploit or enumerate subdomains.
-- Private, loopback, link-local and reserved IPs are rejected by the IP lookup.
-- Image uploads are limited to 10 MB and processed in memory without disk persistence.
-- Device checklists do not remotely access or locate devices.
-- IP lookup results may identify an ISP gateway, VPN or mobile carrier rather than a device's physical location.
+## Production deployment
+
+A Render Blueprint is included in [render.yaml](render.yaml). It provisions a web service and PostgreSQL database, runs schema migrations during container startup and creates a JWT secret. The operator must provide a bootstrap administrator email/password and a generated Fernet encryption key. Hosting and database services may incur charges. See [web/README.md](web/README.md#render-deployment).
+
+Before a broad public launch, add email verification, MFA, password recovery, shared Redis rate limits, centralized audit logging, monitoring and a tested incident-response process. Never expose secrets in source control. Back up the Fernet key separately from the database.
 
 ## Tests
 
@@ -70,16 +66,18 @@ Web API:
 
     python -m pip install -r web/requirements.txt
     cd web
-    OSINT_APP_TOKEN=test-token python -m pytest -q
+    python -m pytest -q
 
-GitHub Actions runs the CLI compatibility matrix and the web API tests.
+GitHub Actions validates the existing CLI and web account/API tests.
 
-## Deployment
+## Safety boundaries
 
-- **Private web instance:** Docker / Docker Compose on a trusted host, behind HTTPS and access controls.
-- **CLI distribution:** GitHub Releases or PyPI after release metadata and packaging are finalized.
-- **GitHub Pages:** not suitable for the full application because the backend requires Python and server-side secrets.
+- Domain audit requires an authorization confirmation and performs DNS resolution plus one HTTPS homepage request; no port scanning, crawling, exploitation or subdomain enumeration.
+- Private/reserved IPs are rejected by IP lookup.
+- Image uploads are limited to 10 MB and processed in memory.
+- Device checklists and inventories do not remotely access or locate devices.
+- IP lookup may identify an ISP gateway, VPN or carrier rather than a device's physical location.
 
 ## License
 
-The repository includes the Apache License 2.0. See [LICENSE](LICENSE).
+See [LICENSE](LICENSE).
