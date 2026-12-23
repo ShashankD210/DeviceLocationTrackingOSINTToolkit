@@ -1,11 +1,9 @@
-from logging.config import fileConfig
 import os
 from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.database import Base
 
 config=context.config
-if config.config_file_name: fileConfig(config.config_file_name)
 url=os.getenv("DATABASE_URL","sqlite:///./sentinel.db")
 if url.startswith("postgres://"): url=url.replace("postgres://","postgresql+psycopg://",1)
 elif url.startswith("postgresql://"): url=url.replace("postgresql://","postgresql+psycopg://",1)
