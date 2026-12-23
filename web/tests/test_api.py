@@ -4,7 +4,7 @@ os.environ["DATABASE_URL"]="sqlite://"
 os.environ["JWT_SECRET"]="test-only-secret-that-is-at-least-32-characters-long"
 os.environ["COOKIE_SECURE"]="false"
 os.environ["FIELD_ENCRYPTION_KEY"]="MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
-os.environ["ADMIN_EMAIL"]="admin@example.test"
+os.environ["ADMIN_EMAIL"]="admin@example.com"
 os.environ["ADMIN_PASSWORD"]="a-strong-test-admin-password"
 from fastapi.testclient import TestClient
 import pytest
@@ -21,7 +21,7 @@ def csrf(c):
     return c.cookies.get("sentinel_csrf")
 
 def register(c):
-    email=f"{uuid.uuid4().hex}@example.test"
+    email=f"{uuid.uuid4().hex}@example.com"
     r=c.post("/api/auth/register",json={"email":email,"password":"a-strong-member-password","display_name":"Test Member"})
     assert r.status_code==200,r.text
     return r.json()["user"]
@@ -64,7 +64,7 @@ def test_device_and_report_owner_isolation(client):
         assert other.patch(f"/api/devices/{device_id}",headers={"X-CSRF-Token":csrf(other)},json={"name":"takeover"}).status_code==404
 
 def test_admin_role_management_and_viewer_read_only(client):
-    admin_login=client.post("/api/auth/login",json={"email":"admin@example.test","password":"a-strong-test-admin-password"})
+    admin_login=client.post("/api/auth/login",json={"email":"admin@example.com","password":"a-strong-test-admin-password"})
     assert admin_login.status_code==200,admin_login.text
     target=register_with_separate_client()
     users=client.get("/api/admin/users")
