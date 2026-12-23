@@ -72,7 +72,7 @@ def _is_ip_address(value):
 
 def validate_email(value):
     email = value.strip()
-    if len(email) > 254 or not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise ValueError("Enter a valid email address.")
     return email
 
