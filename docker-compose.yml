@@ -4,8 +4,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      OSINT_APP_TOKEN: \${OSINT_APP_TOKEN:?Set OSINT_APP_TOKEN in your environment}
-      HIBP_API_KEY: \${HIBP_API_KEY:-}
+      OSINT_APP_TOKEN: ${OSINT_APP_TOKEN:?Set OSINT_APP_TOKEN in your environment}
+      HIBP_API_KEY: ${HIBP_API_KEY:-}
     restart: unless-stopped
     read_only: true
     tmpfs:
