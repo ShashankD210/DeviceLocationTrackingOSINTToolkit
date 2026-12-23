@@ -46,6 +46,7 @@ def startup():
     validate_secret()
     Base.metadata.create_all(bind=engine)
     if ADMIN_EMAIL and ADMIN_PASSWORD:
+        if len(ADMIN_PASSWORD)<12: raise RuntimeError("ADMIN_PASSWORD must contain at least 12 characters.")
         db=next(get_db())
         try:
             admin=db.scalar(select(User).where(User.email==ADMIN_EMAIL))
@@ -56,6 +57,7 @@ def startup():
                 admin.role="admin"; db.commit()
         finally: db.close()
 
+class PasswordChangeIn(BaseModel): current_password:str=Field(min_length=1,max_length=128); new_password:str=Field(min_length=12,max_length=128)
 class IPRequest(BaseModel): ip:str=Field(min_length=1,max_length=45)
 class DomainRequest(BaseModel): domain:str=Field(min_length=3,max_length=253); authorized:bool
 class EmailRequest(BaseModel): email:str=Field(min_length=3,max_length=254)
@@ -97,6 +99,12 @@ def login(request:Request,payload:LoginIn,response:Response,db:Session=Depends(g
         raise HTTPException(401,"Email or password is incorrect.")
     issue_session(response,user)
     return {"user":UserOut.model_validate(user).model_dump(),"csrf_cookie":CSRF_COOKIE}
+
+@app.post("/api/auth/password")
+def change_password(payload:PasswordChangeIn,response:Response,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    if not verify_password(payload.current_password,user.password_hash): raise HTTPException(400,"Current password is incorrect.")
+    user.password_hash=hash_password(payload.new_password); user.session_version+=1; db.commit(); clear_session(response)
+    return {"ok":True,"message":"Password changed. Sign in again with your new password."}
 
 @app.post("/api/auth/logout")
 def logout(response:Response,user:User=Depends(current_user),db:Session=Depends(get_db)):
