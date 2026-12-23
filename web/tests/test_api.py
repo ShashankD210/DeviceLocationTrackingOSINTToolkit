@@ -94,9 +94,9 @@ def test_logout_revokes_session(client):
     assert client.get("/api/auth/me").status_code==401
 
 def test_password_change_revokes_existing_session(client):
-    register(client)
+    user=register(client)
     r=client.post("/api/auth/password",headers={"X-CSRF-Token":csrf(client)},json={"current_password":"a-strong-member-password","new_password":"another-strong-member-password"})
     assert r.status_code==200
     assert client.get("/api/auth/me").status_code==401
-    login=client.post("/api/auth/login",json={"email":client.cookies.get("unused","none"),"password":"another-strong-member-password"})
-    assert login.status_code==401
+    login=client.post("/api/auth/login",json={"email":user["email"],"password":"another-strong-member-password"})
+    assert login.status_code==200
