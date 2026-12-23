@@ -16,7 +16,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from .database import Base, engine, get_db, User, Device, SavedReport
 from .schemas import RegisterIn, LoginIn, DeviceIn, DevicePatch, ReportIn, RoleIn, UserOut
-from .security import hash_password, verify_password, issue_session, clear_session, current_user, require_roles, csrf_protect, validate_secret, COOKIE_NAME, CSRF_COOKIE
+from .security import hash_password, verify_password, issue_session, clear_session, current_user, require_roles, csrf_protect, validate_secret, encrypt_value, decrypt_value, COOKIE_NAME, CSRF_COOKIE
 
 ROOT=Path(__file__).resolve().parents[1]
 STATIC=ROOT/"static"
@@ -31,7 +31,7 @@ app.add_middleware(TrustedHostMiddleware,allowed_hosts=[x.strip() for x in os.ge
 
 @app.middleware("http")
 async def security_headers_and_csrf(request,call_next):
-    if request.method in {"POST","PUT","PATCH","DELETE"} and request.cookies.get(COOKIE_NAME):
+    if request.method in {"POST","PUT","PATCH","DELETE"} and request.url.path not in {"/api/auth/login","/api/auth/register"} and request.cookies.get(COOKIE_NAME):
         cookie=request.cookies.get(CSRF_COOKIE,""); header=request.headers.get("x-csrf-token","")
         import secrets
         if not cookie or not header or not secrets.compare_digest(cookie,header):
@@ -75,9 +75,9 @@ def global_ip(value):
     return address
 
 def serialize_device(d):
-    return {"id":d.id,"name":d.name,"platform":d.platform,"serial_number":d.serial_number,"notes":d.notes,"created_at":d.created_at.isoformat(),"updated_at":d.updated_at.isoformat()}
+    return {"id":d.id,"name":d.name,"platform":d.platform,"serial_number":decrypt_value(d.serial_number),"notes":decrypt_value(d.notes),"created_at":d.created_at.isoformat(),"updated_at":d.updated_at.isoformat()}
 def serialize_report(r):
-    return {"id":r.id,"title":r.title,"report_type":r.report_type,"payload":r.payload,"created_at":r.created_at.isoformat(),"updated_at":r.updated_at.isoformat()}
+    return {"id":r.id,"title":r.title,"report_type":r.report_type,"payload":json.loads(decrypt_value(r.payload)),"created_at":r.created_at.isoformat(),"updated_at":r.updated_at.isoformat()}
 
 @app.get("/api/health")
 async def health(): return {"status":"ok","service":"sentinel-web","version":app.version}
@@ -142,14 +142,17 @@ def list_devices(db:Session=Depends(get_db),user:User=Depends(current_user)):
 
 @app.post("/api/devices",status_code=201,dependencies=[Depends(csrf_protect)])
 def create_device(payload:DeviceIn,db:Session=Depends(get_db),user:User=Depends(require_roles("admin","member"))):
-    item=Device(owner_id=user.id,**payload.model_dump()); db.add(item); db.commit(); db.refresh(item)
+    values=payload.model_dump(); values["serial_number"]=encrypt_value(values["serial_number"]); values["notes"]=encrypt_value(values["notes"]); item=Device(owner_id=user.id,**values); db.add(item); db.commit(); db.refresh(item)
     return {"device":serialize_device(item)}
 
 @app.patch("/api/devices/{device_id}",dependencies=[Depends(csrf_protect)])
 def update_device(device_id:str,payload:DevicePatch,db:Session=Depends(get_db),user:User=Depends(require_roles("admin","member"))):
     item=db.scalar(select(Device).where(Device.id==device_id,Device.owner_id==user.id))
     if item is None: raise HTTPException(404,"Device not found.")
-    for key,value in payload.model_dump(exclude_unset=True).items(): setattr(item,key,value)
+    for key,value in payload.model_dump(exclude_unset=True).items():
+        if key in {"serial_number","notes"}: value=encrypt_value(value)
+        if value is None and key in {"name","platform"}: raise HTTPException(422,"Name and platform cannot be empty.")
+        setattr(item,key,value)
     db.commit(); db.refresh(item); return {"device":serialize_device(item)}
 
 @app.delete("/api/devices/{device_id}",dependencies=[Depends(csrf_protect)])
@@ -166,7 +169,7 @@ def list_reports(db:Session=Depends(get_db),user:User=Depends(current_user)):
 @app.post("/api/reports",status_code=201,dependencies=[Depends(csrf_protect)])
 def save_report(payload:ReportIn,db:Session=Depends(get_db),user:User=Depends(require_roles("admin","member"))):
     if len(json.dumps(payload.payload,ensure_ascii=False).encode())>200_000: raise HTTPException(413,"Report payload exceeds 200 KB.")
-    item=SavedReport(owner_id=user.id,title=payload.title.strip(),report_type=payload.report_type,payload=payload.payload)
+    item=SavedReport(owner_id=user.id,title=payload.title.strip(),report_type=payload.report_type,payload=encrypt_value(json.dumps(payload.payload,ensure_ascii=False)))
     db.add(item); db.commit(); db.refresh(item); return {"report":serialize_report(item)}
 
 @app.get("/api/reports/{report_id}",dependencies=[Depends(csrf_protect)])
