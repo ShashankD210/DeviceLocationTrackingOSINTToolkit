@@ -23,7 +23,7 @@ STATIC=ROOT/"static"
 HIBP_API_KEY=os.getenv("HIBP_API_KEY","")
 ADMIN_EMAIL=os.getenv("ADMIN_EMAIL","").strip().lower()
 ADMIN_PASSWORD=os.getenv("ADMIN_PASSWORD","")
-limiter=Limiter(key_func=get_remote_address,default_limits=["120/minute"])
+limiter=Limiter(key_func=get_remote_address,storage_uri=os.getenv("REDIS_URL") or "memory://",default_limits=["120/minute"])
 app=FastAPI(title="Sentinel OSINT & Device Privacy",version="3.0.0",docs_url=None,redoc_url=None)
 app.state.limiter=limiter
 app.add_exception_handler(RateLimitExceeded,_rate_limit_exceeded_handler)
